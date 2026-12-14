@@ -1,0 +1,20 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!--
+    pom "contenitore": non contiene codice, elenca solo i progetti dentro src/.
+    Serve per compilarli tutti con un comando (mvn package da qui) e perché l'IDE
+    li riconosca come progetti Maven aprendo questa cartella.
+    Ogni modulo resta indipendente, con le sue dipendenze nel suo pom.
+  -->
+  <groupId>sisco</groupId>
+  <artifactId>sisco-ass-03</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <modules>
+    <module>src/rx-pdf-inventory</module>
+    <module>src/pekko-tictactoe-tournament</module>
+  </modules>
+</project>
