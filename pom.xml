@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <!--
-    pom "contenitore": non contiene codice, elenca solo i progetti dentro src/.
+    pom "contenitore": non contiene codice, elenca solo i progetti Java dentro src/ (il torneo in Go si compila a parte con go run).
     Serve per compilarli tutti con un comando (mvn package da qui) e perché l'IDE
     li riconosca come progetti Maven aprendo questa cartella.
     Ogni modulo resta indipendente, con le sue dipendenze nel suo pom.
@@ -14,7 +14,9 @@
   <packaging>pom</packaging>
 
   <modules>
-    <module>src/rx-pdf-inventory</module>
-    <module>src/pekko-tictactoe-tournament</module>
+    <module>src/pdf-inventory/eventloop</module>
+    <module>src/pdf-inventory/vthreads</module>
+    <module>src/pdf-inventory/rx</module>
+    <module>src/tictactoe-tournament/pekko</module>
   </modules>
 </project>
