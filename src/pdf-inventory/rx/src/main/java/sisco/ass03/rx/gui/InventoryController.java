@@ -49,7 +49,6 @@ public class InventoryController {
             currentScan.dispose();
             view.scanStopped();
         }
-        // TODO (report) alternativa: Stop come stream di click + takeUntil(stopClicks)
     }
 
     // il nome del thread fa vedere chi sta facendo cosa
