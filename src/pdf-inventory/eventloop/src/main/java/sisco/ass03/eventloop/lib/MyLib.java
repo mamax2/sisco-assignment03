@@ -15,9 +15,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 
 /**
  * Inventario PDF con l'event-loop di Vert.x.
- * Nessuna chiamata blocca l'event-loop: le cartelle le leggo con il file system asincrono,
- * i PDF (PDFBox è bloccante) con executeBlocking, che li manda sui worker thread.
- * Le callback tornano sempre sull'event-loop di chi ha chiamato, quindi non serve sincronizzare niente.
+ * Nessuna chiamata blocca l'event-loop: le cartelle le leggo in modo asincrono, i PDF con executeBlocking, che li manda sui worker thread.
+ * Le callback tornano sempre sull'event-loop di chi ha chiamato.
  */
 public class MyLib {
 
@@ -67,11 +66,11 @@ public class MyLib {
         });
     }
 
-    // false = le letture possono andare in parallelo sui worker, non una alla volta
+    // false = le letture possono andare in parallelo sui worker e non una alla volta
     private Future<List<PdfEntry>> readPdf(String path) {
         return vertx.<List<PdfEntry>>executeBlocking(() -> List.of(countPages(path)), false)
                 .recover(err -> {
-                    log("PDF saltato: " + path + " (" + err.getMessage() + ")");   // corrotto o protetto
+                    log("PDF saltato: " + path + " (" + err.getMessage() + ")");   // corrotto
                     return Future.succeededFuture(List.of());
                 });
     }

@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
+import sisco.ass03.rx.lib.InventoryChange;
 import sisco.ass03.rx.lib.InventorySnapshot;
 import sisco.ass03.rx.lib.PdfEntry;
 
@@ -67,16 +68,17 @@ public class InventoryView extends JFrame {
     }
 
     public void showSnapshot(InventorySnapshot s) {
-        PdfEntry e = s.lastFound();
-        if (e != null) {   // il primo snapshot è quello vuoto
-            tableModel.addRow(new Object[] {e.name(), e.location().getParent(), e.pages()});
+        InventoryChange c = s.lastChange();
+        if (c != null) {   // il primo snapshot è quello vuoto
+            if (c.removed() != null) {
+                removeRow(c.removed());
+            }
+            if (c.added() != null) {
+                PdfEntry e = c.added();
+                tableModel.addRow(new Object[] {e.name(), e.location().getParent(), e.pages()});
+            }
         }
-        statusLabel.setText("Scanning... " + s.files() + " PDF files, " + s.totalPages() + " pages");
-    }
-
-    public void scanCompleted() {
-        statusLabel.setText("Completed - " + statusSummary());
-        setRunning(false);
+        statusLabel.setText("Watching... " + s.files() + " PDF files, " + s.totalPages() + " pages");
     }
 
     public void scanStopped() {
@@ -91,6 +93,16 @@ public class InventoryView extends JFrame {
 
     // helper
 
+    private void removeRow(PdfEntry e) {
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            if (tableModel.getValueAt(i, 0).equals(e.name())
+                    && tableModel.getValueAt(i, 1).equals(e.location().getParent())) {
+                tableModel.removeRow(i);
+                return;
+            }
+        }
+    }
+
     private String statusSummary() {
         return tableModel.getRowCount() + " PDF files found";
     }
@@ -104,7 +116,7 @@ public class InventoryView extends JFrame {
     }
 
     private static String defaultDirectory() {
-        for (String candidate : new String[] {"../sample-pdfs", "src/pdf-inventory/sample-pdfs"}) {
+        for (String candidate : new String[] {"../pdfsample", "src/pdf-inventory/pdfsample"}) {
             Path dir = Path.of(candidate);
             if (Files.isDirectory(dir)) {
                 return dir.toAbsolutePath().normalize().toString();

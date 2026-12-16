@@ -12,7 +12,7 @@ import sisco.ass03.rx.lib.ReactiveMyLib;
 /**
  * Controller
  * Collega la libreria reattiva alla vista.
- * Start = subscribe a uno stream nuovo, Stop = dispose della subscription e cancella lo stream risalendo la catena.
+ * Start = subscribe a uno stream nuovo che continua a sorvegliare la cartella, Stop = dispose della subscription e cancella lo stream risalendo la catena.
  */
 public class InventoryController {
 
@@ -39,8 +39,7 @@ public class InventoryController {
         currentScan = lib.getInventoryUpdates(dir)
                 .observeOn(EDT)   // la scansione gira sui thread io, gli aggiornamenti arrivano sull'EDT
                 .subscribe(view::showSnapshot,
-                        err -> { log("errore: " + err); view.scanFailed(err); },
-                        () -> { log("scansione completata"); view.scanCompleted(); });
+                        err -> { log("errore: " + err); view.scanFailed(err); });   // niente onComplete, finisce solo con Stop
     }
 
     // chiamato dall'EDT quando premo Stop o chiudo la finestra

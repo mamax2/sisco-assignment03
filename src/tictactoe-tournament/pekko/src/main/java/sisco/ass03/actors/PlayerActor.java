@@ -7,7 +7,7 @@ import java.util.Random;
 import org.apache.pekko.actor.AbstractActor;
 
 /**
- * Giocatore bot. Non prende mai iniziativa: risponde solo ai messaggi dell'arbitro.
+ * Giocatore che risponde solo ai messaggi dell'arbitro.
  * Gioca una partita alla volta, quindi gli basta ricordare simbolo e modalità di quella in corso.
  */
 public class PlayerActor extends AbstractActor {

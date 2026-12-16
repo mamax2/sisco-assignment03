@@ -14,7 +14,7 @@ import sisco.ass03.eventloop.lib.PdfEntry;
 /**
  * Esempio d'uso di MyLib: chiedo l'inventario dentro un verticle,
  * così tutte le callback girano sul suo event-loop.
- * Uso: Main [cartella], di default la cartella di prova sample-pdfs
+ * Uso: Main [cartella], di default la cartella di prova pdfsample
  */
 public class Main {
 
@@ -26,8 +26,8 @@ public class Main {
 
     // cartella di prova condivisa in src/pdf-inventory: la trovo sia lanciando dal modulo che dalla root
     private static Path sampleDir() {
-        Path fromModule = Path.of("../sample-pdfs");
-        return Files.isDirectory(fromModule) ? fromModule : Path.of("src/pdf-inventory/sample-pdfs");
+        Path fromModule = Path.of("../pdfsample");
+        return Files.isDirectory(fromModule) ? fromModule : Path.of("src/pdf-inventory/pdfsample");
     }
 }
 

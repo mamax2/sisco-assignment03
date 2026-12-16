@@ -1,7 +1,5 @@
 package sisco.ass03.actors;
 
-import static sisco.ass03.actors.TournamentProtocol.*;
-
 import org.apache.pekko.actor.AbstractActor;
 import org.apache.pekko.actor.ActorRef;
 
@@ -18,7 +16,7 @@ import sisco.ass03.actors.TournamentProtocol.YourTurn;
 public class GameActor extends AbstractActor {
 
     private final ActorRef player1, player2;
-    private final int gameIndex;   // posizione della partita nel turno (1, 2, ...)
+    private final int gameIndex;   // posizione della partita nel turno 
 
     private ActorRef playerX, playerO;
     private char[] board;
@@ -58,8 +56,7 @@ public class GameActor extends AbstractActor {
 
         playerX.tell(new NewGame('X'), getSelf());
         playerO.tell(new NewGame('O'), getSelf());
-        // posso chiedere subito la mossa: i messaggi tra me e lo stesso giocatore arrivano
-        // nell'ordine in cui li mando, quindi riceve NewGame prima di YourTurn
+        // posso chiedere subito la mossa: i messaggi tra me e lo stesso giocatore arrivano nell'ordine in cui li mando, quindi riceve NewGame prima di YourTurn
         askMove();
     }
 

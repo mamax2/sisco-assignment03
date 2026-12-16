@@ -7,8 +7,7 @@ import org.apache.pekko.actor.Props;
 import sisco.ass03.actors.TournamentProtocol.StartTournament;
 
 /**
- * Avvio del torneo. 
- * Uso: TournamentMain [m], di default 2^3 giocatori
+ * Avvio del torneo, di default 2^3 giocatori
  */
 public class TournamentMain {
 

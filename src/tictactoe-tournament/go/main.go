@@ -1,5 +1,3 @@
-// Torneo di tris con message passing sincrono: canali Go senza buffer.
-// Uso: go run . [m], di default 2^3 giocatori
 package main
 
 import (
@@ -9,10 +7,9 @@ import (
 	"strconv"
 )
 
-// la griglia è un array: quando la mando su un canale viene copiata
 type Board [9]byte
 
-// richiesta di mossa: la griglia e il canale su cui rispondere
+// struttura del turno con la griglia e il canale su cui rispondere
 type Turn struct {
 	board Board
 	reply chan int
@@ -33,7 +30,7 @@ type Result struct {
 
 var lines = [8][3]int{{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}}
 
-// 'X' o 'O' se qualcuno ha fatto tris, altrimenti 0
+// X o O se qualcuno ha fatto tris, altrimenti 0
 func winner(b Board) byte {
 	for _, l := range lines {
 		if b[l[0]] != 0 && b[l[0]] == b[l[1]] && b[l[0]] == b[l[2]] {
@@ -144,7 +141,7 @@ func game(index int, p1, p2 *Player, results chan<- Result) {
 		var board Board
 		for move := 0; !full(board); move++ {
 			current := players[move%2]
-			// rendez-vous: mando la richiesta e aspetto la risposta
+			// mando la richiesta del turno e aspetto la risposta
 			current.turn <- Turn{board, reply}
 			board[<-reply] = "XO"[move%2]
 			if winner(board) != 0 {

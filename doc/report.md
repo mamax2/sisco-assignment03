@@ -20,7 +20,7 @@ Dentro `src/` c'è una cartella per ogni problema della consegna: `pdf-inventory
 
 I progetti Java si compilano tutti insieme dal `pom.xml` nella cartella principale (`mvn package`), e ognuno produce un jar eseguibile in `target/`. Il torneo in Go si lancia con `go run . [m]` dalla sua cartella.
 
-Per provare gli scanner senza cercare una cartella adatta, in `src/pdf-inventory/sample-pdfs` c'è una cartella di prova, unica per i tre progetti, con 5 PDF distribuiti in sottocartelle su più livelli (30 pagine in totale). Tutti i main la usano di default, sia lanciandoli dalla cartella del progetto sia dalla cartella principale.
+Per provare gli scanner senza cercare una cartella adatta, in `src/pdf-inventory/pdfsample` c'è una cartella di prova, unica per i tre progetti, con 5 PDF distribuiti in sottocartelle su più livelli (30 pagine in totale), più un PDF corrotto e un file di testo che devono essere saltati. Tutti i main la usano di default, sia lanciandoli dalla cartella del progetto sia dalla cartella principale. In `src/pdf-inventory/pdfdaspostarenellasim` ci sono invece alcuni PDF da copiare in `pdfsample` mentre la GUI è attiva, per vedere gli aggiornamenti del punto 2.
 
 ---
 
@@ -42,7 +42,7 @@ Gli aspetti che contano dal punto di vista della concorrenza sono:
 - **errori locali**: un PDF corrotto o protetto, o una cartella senza permessi, non deve far fallire tutto l'inventario. Lo saltiamo e andiamo avanti con il resto;
 - **link simbolici**: un link a una cartella più in alto creerebbe un ciclo nella visita. In tutte le versioni non seguiamo i link.
 
-Nel punto 2 si aggiungono due cose: il risultato non arriva tutto alla fine ma un pezzo alla volta, e la scansione si deve poter fermare. Fermarla vuol dire smettere di visitare cartelle, ma anche interrompere le letture già partite.
+Nel punto 2 si aggiungono tre cose: il risultato non arriva tutto alla fine ma un pezzo alla volta, l'inventario deve seguire le modifiche della cartella anche dopo la prima visita, e il processo si deve poter fermare. Fermarlo vuol dire smettere di visitare cartelle, ma anche interrompere le letture già partite.
 
 ### 2.2 Torneo di tris
 
@@ -89,7 +89,7 @@ readPdf(path)       = vertx.executeBlocking(conta le pagine, ordered = false)
 Il main deploya un verticle e chiede l'inventario dal suo `start()`. In questo modo tutte le callback (`compose`, `map`, `recover`, `onSuccess`) girano sull'**event-loop del verticle**, sempre lo stesso thread. Le uniche cose che girano altrove sono le letture dei PDF, sui worker:
 
 ```
-[vert.x-eventloop-thread-0] chiedo l'inventario di ../sample-pdfs
+[vert.x-eventloop-thread-0] chiedo l'inventario di ../pdfsample
 [vert.x-eventloop-thread-0] richiesta fatta, l'event-loop è libero
 [vert.x-worker-thread-0] leggo appunti.pdf
 [vert.x-worker-thread-1] leggo esame25.pdf
@@ -145,7 +145,7 @@ Con i virtual thread non ha senso usare un pool di dimensione fissa per limitare
 Il main chiede l'inventario, stampa che la richiesta è partita e poi aspetta il risultato con `join()`. In questo approccio bloccarsi in attesa va bene: è proprio lo stile che i virtual thread rendono conveniente.
 
 ```
-[main] chiedo l'inventario di ../sample-pdfs
+[main] chiedo l'inventario di ../pdfsample
 [main] richiesta fatta, il main può fare altro
 [VirtualThread[#24]/runnable@ForkJoinPool-1-worker-3] leggo appunti.pdf
 [VirtualThread[#32]/runnable@ForkJoinPool-1-worker-4] leggo l2.pdf
@@ -179,33 +179,50 @@ Le due versioni fanno lo stesso lavoro: le abbiamo provate su una cartella con 3
 La libreria (`ReactiveMyLib`) invece di restituire l'inventario completo alla fine espone due stream:
 
 ```java
-Flowable<PdfEntry>          getPDFInventoryStream(Path dir)   // un elemento per ogni PDF trovato
-Flowable<InventorySnapshot> getInventoryUpdates(Path dir)     // lo stato dell'inventario dopo ogni PDF
+Flowable<PdfEntry>          getPDFInventoryStream(Path dir)  // una scansione sola
+Flowable<InventorySnapshot> getInventoryUpdates(Path dir)    // e poi sorveglia
 ```
 
-`InventorySnapshot(files, totalPages, lastFound)` è un record immutabile. Lo produciamo con l'operatore `scan`: a ogni PDF trovato nasce uno snapshot nuovo, ottenuto dal precedente più il nuovo PDF. Chi lo riceve (la GUI) ha in mano un oggetto che non cambierà più, quindi non può vedere dati a metà.
+La traccia chiede di poter ricevere dinamicamente aggiornamenti sull'inventario. `getInventoryUpdates` li manda sia **durante** la prima visita, man mano che trova i PDF, sia **dopo**, quando un PDF viene aggiunto, modificato o rimosso. È lo stream che usa la GUI. `getPDFInventoryStream` invece serve a chi vuole solo l'inventario di adesso.
+
+Ogni modifica è un `InventoryChange(removed, added)`: se il PDF è nuovo c'è solo `added`, se è sparito solo `removed`, se è cambiato tutti e due. `InventorySnapshot(files, totalPages, lastChange)` è lo stato dell'inventario dopo quella modifica. Sono tutti e due record immutabili. Gli snapshot li produciamo con l'operatore `scan`: a ogni modifica ne nasce uno nuovo, ottenuto dal precedente più la modifica. Chi lo riceve (la GUI) ha in mano un oggetto che non cambierà più, quindi non può vedere dati a metà.
 
 Gli stream sono **cold**: finché nessuno fa `subscribe` non succede niente, e ogni `subscribe` fa partire una scansione nuova e indipendente.
 
 ### 5.2 La pipeline
 
 ```
-findPdfFiles(dir)                      // Flowable<Path>, visita ricorsiva
-  .subscribeOn(Schedulers.io())        // la visita gira su un thread io
-  .flatMap(readEntry, 8)               // al massimo 8 PDF letti in parallelo
-  .scan(EMPTY, InventorySnapshot::add) // uno snapshot per ogni PDF
+findPdfFiles(dir)                        // Flowable<Path>, visita ricorsiva
+  .subscribeOn(Schedulers.io())          // la visita gira su un thread io
+  .filter(isNewOrModified)               // solo i PDF nuovi o cambiati
+  .flatMap(readChange, 8)                // al massimo 8 PDF letti in parallelo
+  .concatWith(PDF spariti)               // poi quelli che non ci sono più
+  .repeatWhen(delay 2 secondi)           // e si ricomincia
+  .scan(EMPTY, InventorySnapshot::apply) // uno snapshot per ogni modifica
 ```
 
 - **Visita pigra.** `findPdfFiles` è ricorsiva con `concatMap`: per ogni elemento di una cartella, se è una sottocartella restituisce `findPdfFiles` su di lei, se è un PDF lo emette. Il contenuto di una cartella lo legge `Flowable.using` attorno a un `DirectoryStream`, e `using` garantisce che lo stream venga chiuso sia alla fine, sia in caso di errore, sia quando la sottoscrizione viene cancellata. Con `concatMap` una sottocartella la apriamo solo quando a valle chiedono altri elementi.
-- **Letture in parallelo.** `readEntry` legge un PDF dentro `Flowable.fromCallable(...).subscribeOn(Schedulers.io())`, quindi su un thread del pool io. Il secondo argomento di `flatMap` (8) dice quante letture possono essere in corso insieme. Senza, `flatMap` ne farebbe partire fino a 128 e il pool io, che non ha un limite di thread, creerebbe un thread per ognuna.
+- **Letture in parallelo.** `readChange` legge un PDF dentro `Flowable.fromCallable(...).subscribeOn(Schedulers.io())`, quindi su un thread del pool io. Il secondo argomento di `flatMap` (8) dice quante letture possono essere in corso insieme. Senza, `flatMap` ne farebbe partire fino a 128 e il pool io, che non ha un limite di thread, creerebbe un thread per ognuna.
 - **Backpressure.** `Flowable` rispetta le richieste di chi sta a valle. Quando ci sono già 8 letture in corso `flatMap` smette di chiedere percorsi a `findPdfFiles`, e quindi la visita si ferma finché non si libera un posto. La visita non va mai più veloce delle letture e non si accumulano percorsi in coda.
-- **Errori.** Una cartella non leggibile diventa uno stream vuoto (`onErrorResumeNext`). Un PDF corrotto lo gestiamo direttamente dentro la callable, che restituisce un `Optional` vuoto: il motivo è spiegato nel paragrafo 5.4.
+- **Errori.** Una cartella non leggibile diventa uno stream vuoto (`onErrorResumeNext`). Un PDF corrotto lo gestiamo direttamente dentro la callable, che restituisce un `Optional` vuoto: il motivo è spiegato nel paragrafo 5.5.
 
-### 5.3 GUI
+### 5.3 Sorveglianza della cartella
+
+Finita una visita lo stream non si chiude: `repeatWhen` aspetta 2 secondi e poi la rilancia. Per sapere cosa è cambiato teniamo una mappa con i PDF già visti, la loro data di modifica e la dimensione:
+
+- un PDF che non è nella mappa, o che ha data o dimensione diverse, è **nuovo o modificato** e va letto. Gli altri li scarta il `filter`, quindi dopo la prima visita si rileggono solo i PDF cambiati;
+- un PDF della mappa che non esiste più sul disco è stato **rimosso**;
+- un PDF che non si riesce a leggere resta nella mappa senza contenuto. Se è corrotto non lo rileggiamo a ogni giro, se invece lo stavano ancora copiando cambiano data o dimensione e al giro dopo lo leggiamo.
+
+La mappa nasce dentro `Flowable.defer`, quindi ogni `subscribe` ha la sua e gli stream restano cold e indipendenti. È una `ConcurrentHashMap` perché la aggiornano i thread io che leggono in parallelo. Ogni percorso però lo tocca una sola lettura per giro, e un giro comincia solo quando il precedente è finito, quindi non servono altre sincronizzazioni.
+
+L'alternativa era `WatchService`, che riceve gli eventi dal sistema operativo. Controlla però una sola cartella alla volta: bisognerebbe registrare ogni sottocartella, comprese quelle create dopo, e gestire i PDF aggiunti prima della registrazione. Rifacendo la visita tutto questo non serve, e riusiamo la pipeline che c'era già. In cambio gli aggiornamenti arrivano con un ritardo di circa 2 secondi, e a ogni giro si ripercorrono tutte le cartelle, cosa che su alberi molto grandi avrebbe un costo.
+
+### 5.4 GUI
 
 La GUI segue lo schema MVC, come nell'assignment 02:
 
-- **View** (`InventoryView`): una finestra Swing passiva, con il campo per la cartella, i pulsanti Start e Stop, una tabella con i PDF trovati (nome, posizione, pagine) e una riga di stato con il numero di file e di pagine. Durante la scansione si può premere solo Stop.
+- **View** (`InventoryView`): una finestra Swing passiva, con il campo per la cartella, i pulsanti Start e Stop, una tabella con i PDF trovati (nome, posizione, pagine) e una riga di stato con il numero di file e di pagine. Quando un PDF viene rimosso sparisce la sua riga. Mentre il processo è attivo si può premere solo Stop.
 - **Controller** (`InventoryController`): collega la libreria alla vista. Start fa `subscribe` a `getInventoryUpdates(dir)`, Stop fa `dispose` della sottoscrizione.
 
 La scansione gira sui thread io, mentre la view si può toccare solo dall'**Event Dispatch Thread**. Per passare da uno all'altro usiamo uno scheduler costruito sull'EDT:
@@ -215,20 +232,21 @@ private static final Scheduler EDT = Schedulers.from(SwingUtilities::invokeLater
 
 currentScan = lib.getInventoryUpdates(dir)
         .observeOn(EDT)
-        .subscribe(view::showSnapshot, view::scanFailed, view::scanCompleted);
+        .subscribe(view::showSnapshot, view::scanFailed);
 ```
 
-Con `observeOn(EDT)` tutte le notifiche (nuovo snapshot, errore, fine) arrivano sull'EDT. Il controller e la view quindi non hanno bisogno di sincronizzazione: la variabile `currentScan` e la tabella le tocca solo l'EDT. L'EDT a sua volta non fa mai lavoro pesante, solo aggiungere una riga alla tabella, quindi la GUI resta reattiva anche durante scansioni lunghe.
+Con `observeOn(EDT)` tutte le notifiche (nuovo snapshot, errore) arrivano sull'EDT. Il controller e la view quindi non hanno bisogno di sincronizzazione: la variabile `currentScan` e la tabella le tocca solo l'EDT. L'EDT a sua volta non fa mai lavoro pesante, solo aggiungere o togliere una riga dalla tabella, quindi la GUI resta reattiva anche durante scansioni lunghe.
 
-### 5.4 Stop
+### 5.5 Stop
 
-Fermare la scansione vuol dire semplicemente chiamare `dispose()` sulla sottoscrizione. La cancellazione **risale la catena** da valle a monte:
+Lo stream degli aggiornamenti non finisce da solo, quindi lo Stop è l'unico modo per chiuderlo. Fermarlo vuol dire semplicemente chiamare `dispose()` sulla sottoscrizione. La cancellazione **risale la catena** da valle a monte:
 
 - `observeOn` smette di consegnare notifiche all'EDT;
+- `repeatWhen` non rilancia più la visita, anche se era in attesa del giro successivo;
 - `flatMap` cancella le letture in corso, e i thread io che stanno leggendo vengono interrotti;
 - `concatMap` smette di visitare cartelle e `using` chiude il `DirectoryStream` aperto.
 
-Dopo lo Stop nella tabella non arrivano più righe: l'abbiamo verificato con una cartella di 300 PDF, fermando la scansione a metà e controllando che dopo un secondo e mezzo il numero di righe fosse rimasto uguale.
+Dopo lo Stop nella tabella non arrivano più righe: l'abbiamo verificato con una cartella di 300 PDF, fermando più volte la scansione a metà e controllando che poi il numero di righe restasse uguale. Lo stesso vale durante la sorveglianza: un PDF aggiunto dopo lo Stop non compare.
 
 Nel farlo abbiamo incontrato un problema. Un thread interrotto mentre PDFBox legge produce una `ClosedByInterruptException`. Se l'errore lo gestissimo con un operatore nella catena, arriverebbe quando la sottoscrizione è già cancellata e non c'è più nessuno a cui consegnarlo, e RxJava lo segnala come `UndeliverableException`. Per questo l'eccezione la catturiamo dentro la callable (`tryCountPages`) e restituiamo un `Optional` vuoto: così nessun errore esce dalla lettura e lo Stop è pulito.
 
@@ -253,7 +271,7 @@ arbitro -> X: NewGame('X')            arbitro -> O: NewGame('O')
 ripeti:
   arbitro -> giocatore di turno: YourTurn(copia della griglia)
   giocatore -> arbitro: Move(cella)
-  arbitro: applica la mossa; vittoria -> fine | pareggio -> si rigioca | altrimenti cambia turno
+  arbitro: applica la mossa; vittoria -> fine | pari -> si rigioca | se no cambia turno
 arbitro -> torneo: GameResult(vincitore, perdente, pareggi)
 ```
 
@@ -355,5 +373,5 @@ Il protocollo è lo stesso, cambia chi si blocca. Con gli attori nessuno si bloc
 ## 9. Conclusioni
 
 - **Inventario PDF, punto 1.** Abbiamo scritto la stessa libreria con due approcci senza condividere codice. Con l'event-loop tutto il nostro codice gira su un solo thread e le operazioni bloccanti vanno spostate esplicitamente sui worker; con i virtual thread il codice resta bloccante e sequenziale, si crea un thread per ogni attività e si limita con un semaforo la risorsa vera, cioè i PDF aperti. In tutte e due il _join_ dei risultati segue la struttura ad albero delle cartelle.
-- **Estensione reattiva, punto 2.** Con RxJava la scansione diventa uno stream di snapshot immutabili. La backpressure di `Flowable` e il limite di `flatMap` tengono sotto controllo sia la visita sia le letture, `observeOn` porta gli aggiornamenti sull'EDT senza sincronizzazione esplicita, e lo Stop si riduce a un `dispose` che cancella tutta la catena, chiudendo anche le cartelle aperte.
+- **Estensione reattiva, punto 2.** Con RxJava l'inventario diventa uno stream di snapshot immutabili, che continua anche dopo la prima visita e segue i PDF aggiunti, modificati e rimossi. La backpressure di `Flowable` e il limite di `flatMap` tengono sotto controllo sia la visita sia le letture, `observeOn` porta gli aggiornamenti sull'EDT senza sincronizzazione esplicita, e lo Stop si riduce a un `dispose` che cancella tutta la catena, chiudendo anche le cartelle aperte.
 - **Torneo, punto 3.** In tutte e due le versioni nessuno stato è condiviso: la griglia la tiene solo l'arbitro, i giocatori ne ricevono una copia, e la dipendenza tra un turno e l'altro è una barriera fatta contando i risultati. Gli attori comunicano in modo asincrono e non si bloccano mai; in Go la comunicazione è sincrona e ogni partita è un semplice ciclo sequenziale.
