@@ -20,7 +20,7 @@ Dentro `src/` c'è una cartella per ogni problema della consegna: `pdf-inventory
 
 I progetti Java si compilano tutti insieme dal `pom.xml` nella cartella principale (`mvn package`), e ognuno produce un jar eseguibile in `target/`. Il torneo in Go si lancia con `go run . [m]` dalla sua cartella.
 
-Per provare gli scanner senza cercare una cartella adatta, in `src/pdf-inventory/pdfsample` c'è una cartella di prova, unica per i tre progetti, con 5 PDF distribuiti in sottocartelle su più livelli (30 pagine in totale), più un PDF corrotto e un file di testo che devono essere saltati. Tutti i main la usano di default, sia lanciandoli dalla cartella del progetto sia dalla cartella principale. In `src/pdf-inventory/pdfdaspostarenellasim` ci sono invece alcuni PDF da copiare in `pdfsample` mentre la GUI è attiva, per vedere gli aggiornamenti del punto 2.
+Gli scanner si provano senza cercare una cartella adatta, è presente in `src/pdf-inventory/pdfsample` una cartella di prova (unica per il tre progetti) con 5 PDF distribuiti in sottocartelle su più livelli (30 pagine in totale), più un PDF corrotto e un file di testo che devono essere saltati. Tutti i main la usano di default sia lanciandoli dalla cartella del progetto sia dalla cartella principale. In `src/pdf-inventory/pdfdaspostarenellasim` ci sono invece alcuni PDF da copiare in `pdfsample` mentre la GUI è attiva, per vedere gli aggiornamenti del punto 2.
 
 ---
 
@@ -117,7 +117,7 @@ public CompletableFuture<List<PdfEntry>> getPFDInventory(Path dir)
 Qui l'idea è opposta: il codice è **bloccante e sequenziale**, come lo scriveremmo senza concorrenza, e la concorrenza viene dal creare tanti thread. I virtual thread costano poco, e quando uno si blocca sull'I/O libera il _carrier thread_ sotto, che può eseguire un altro virtual thread.
 
 - `getPFDInventory` crea un virtual thread che fa la visita, e restituisce subito un `CompletableFuture` che quel thread completerà con il risultato (o con l'errore).
-- `visitDirectory(dir)` scorre la cartella e per ogni sottocartella e ogni PDF fa partire un **virtual thread nuovo**, con `Executors.newVirtualThreadPerTaskExecutor()`, come nel lab 8. Poi chiude l'executor: la `close()` aspetta che tutti i thread che ha creato siano finiti. Solo a quel punto raccoglie i risultati dai `Future` (con `resultNow()`, che non aspetta perché sono già pronti).
+- `visitDirectory(dir)` scorre la cartella e per ogni sottocartella e ogni PDF fa partire un **virtual thread nuovo**, con `Executors.newVirtualThreadPerTaskExecutor()`. Poi chiude l'executor: la `close()` aspetta che tutti i thread che ha creato siano finiti. Solo a quel punto raccoglie i risultati dai `Future` (con `resultNow()`, che non aspetta perché sono già pronti).
 
 ```java
 try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -155,22 +155,6 @@ Il main chiede l'inventario, stampa che la richiesta è partita e poi aspetta il
 ```
 
 I virtual thread non hanno un nome, quindi nel log stampiamo il thread intero: si vede il virtual thread (`VirtualThread[#24]`) e il _carrier thread_ del `ForkJoinPool` su cui sta girando in quel momento (`worker-3`).
-
-### 4.4 Confronto con la versione event-loop
-
-|                          | Event-loop (Vert.x)                                    | Virtual Threads                                     |
-| ------------------------ | ------------------------------------------------------ | --------------------------------------------------- |
-| stile del codice         | catene di `Future` e callback (`compose`, `recover`)   | codice bloccante e sequenziale                      |
-| visita delle cartelle    | file system asincrono, sull'event-loop                 | un virtual thread per cartella                      |
-| lettura dei PDF          | `executeBlocking` sui worker                           | un virtual thread per PDF                           |
-| limite alle letture      | dimensione del worker pool                             | `Semaphore(8)`                                      |
-| _join_ dei risultati     | `Future.all`                                           | `close()` dell'executor                             |
-| sincronizzazione         | nessuna, il nostro codice gira su un solo thread       | nessuna esplicita, i risultati passano dai `Future` |
-| errori                   | `recover` che trasforma l'errore in lista vuota        | `try/catch` normale                                 |
-
-Le due versioni fanno lo stesso lavoro: le abbiamo provate su una cartella con 300 PDF in 60 sottocartelle e trovano tutte e due 300 PDF e 2250 pagine. Cambia il modo di pensarle. Con l'event-loop bisogna spezzare il programma in passi non bloccanti e ricordarsi che ogni operazione lunga va spostata altrove; in cambio c'è un solo thread che tocca i dati. Con i virtual thread il codice si legge dall'alto in basso, ma i thread sono tanti e bisogna pensare esplicitamente a quante risorse usano.
-
----
 
 ## 5. Punto 2 - Estensione reattiva (RxJava)
 
@@ -254,7 +238,7 @@ Si poteva anche rappresentare lo Stop come uno stream di click e usare `takeUnti
 
 ---
 
-## 6. Punto 3 - Torneo di tris: parte comune
+## 6. Punto 3 - Torneo di tris
 
 Le due versioni del torneo hanno la stessa struttura e la stessa logica di gioco, così si possono confrontare direttamente.
 
