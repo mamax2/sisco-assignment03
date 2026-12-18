@@ -288,15 +288,13 @@ Questo è l'output della versione Pekko; quella in Go stampa le stesse informazi
 
 ### 7.1 Struttura
 
-Usiamo l'API classica di Pekko (`AbstractActor`), come negli esempi del corso. Ci sono tre tipi di attore, uno per ruolo:
+Usiamo l'API classica di Pekko (`AbstractActor`), come negli esempi del corso. Il sistema è composto da tre tipi di attore, uno per ciascun ruolo:
 
-| Attore            | Creato da       | Riceve                          | Manda                                  |
-| ----------------- | --------------- | ------------------------------- | -------------------------------------- |
-| `TournamentActor` | main            | `StartTournament`, `GameResult` | (crea giocatori e partite)             |
-| `GameActor`       | TournamentActor | `Move`                          | `NewGame`, `YourTurn`, `GameResult`    |
-| `PlayerActor`     | TournamentActor | `NewGame`, `YourTurn`           | `Move`                                 |
+* **`TournamentActor`**: viene creato dal `main` e gestisce il ciclo di vita del torneo, istanziando sia i giocatori che le partite. Riceve i messaggi `StartTournament` e `GameResult`.
+* **`GameActor`**: viene creato dal `TournamentActor` e funge da arbitro della singola partita. Riceve i messaggi `Move` e invia `NewGame`, `YourTurn` e `GameResult`.
+* **`PlayerActor`**: viene creato dal `TournamentActor` e rappresenta un partecipante. Riceve i messaggi `NewGame` e `YourTurn`, rispondendo con `Move`.
 
-I messaggi sono record immutabili (`TournamentProtocol`). L'unico che contiene un oggetto modificabile è `YourTurn`, che porta la griglia (`char[]`): per questo l'arbitro manda sempre una **copia** (`board.clone()`) e la sua griglia non esce mai dall'attore.
+I messaggi sono definiti come record immutabili in `TournamentProtocol`. L'unico che contiene un oggetto modificabile è `YourTurn`, che trasporta la griglia di gioco (`char[]`): per questo motivo l'arbitro invia sempre una **copia** (`board.clone()`), assicurando che la griglia originale non esca mai dall'attore.
 
 ### 7.2 Comportamento
 
@@ -339,16 +337,16 @@ Anche questa versione l'abbiamo provata con `m = 6` più volte (sempre 63 partit
 
 ### 8.3 Attori e message passing sincrono a confronto
 
-|                       | Attori (Pekko)                                          | Message passing sincrono (Go)                           |
-| --------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
-| comunicazione         | asincrona: `tell` non aspetta, il messaggio va nella mailbox | sincrona: l'invio aspetta che l'altro riceva         |
-| a chi si manda        | a un attore (`ActorRef`)                                | su un canale, che non sa chi c'è dall'altra parte       |
-| risposta              | a `getSender()`                                         | su un canale passato nel messaggio (`reply`)            |
-| ordine dei messaggi   | garantito per coppia mittente-destinatario              | dato dal rendez-vous                                    |
-| copia della griglia   | esplicita (`board.clone()`)                             | automatica (gli array si copiano)                       |
-| flusso di controllo   | reattivo: ogni attore risponde a un messaggio alla volta | sequenziale: ogni goroutine è un normale ciclo        |
-| barriera tra i turni  | contatore dei `GameResult` nel `TournamentActor`        | `nGames` ricezioni dal canale `results`                 |
-| terminazione          | `system.terminate()`                                    | fine del main                                           |
+Il confronto tra i due approcci si può riassumere per ciascun aspetto:
+
+* **Comunicazione**: con gli attori (Pekko) è asincrona (`tell` non aspetta e il messaggio finisce nella mailbox); con il message passing sincrono (Go) è sincrona (l'invio attende che l'altro lato riceva).
+* **Destinatario**: in Pekko si invia a un attore tramite `ActorRef`; in Go si invia su un canale, che non conosce l'identità di chi sta dall'altra parte.
+* **Risposta**: in Pekko si risponde a `getSender()`; in Go si usa un canale passato esplicitamente dentro il messaggio (`reply`).
+* **Ordine dei messaggi**: in Pekko è garantito per coppia mittente-destinatario; in Go deriva dal rendez-vous.
+* **Copia della griglia**: in Pekko è esplicita (`board.clone()`); in Go è automatica, perché gli array vengono copiati per valore.
+* **Flusso di controllo**: in Pekko è reattivo (ogni attore elabora un messaggio alla volta); in Go è sequenziale (ogni goroutine è un normale ciclo).
+* **Barriera tra i turni**: in Pekko si gestisce con un contatore di `GameResult` dentro `TournamentActor`; in Go con `nGames` ricezioni dal canale `results`.
+* **Terminazione**: in Pekko passa da `system.terminate()`; in Go coincide con la fine del `main`.
 
 Il protocollo è lo stesso, cambia chi si blocca. Con gli attori nessuno si blocca mai: l'arbitro manda una richiesta e "si ricorda" a che punto è la partita nei suoi campi, finché non gli arriva la mossa come nuovo messaggio. In Go la partita è scritta come un normale ciclo che si ferma ad aspettare la mossa, e lo stato della partita è semplicemente nelle variabili locali della funzione. Il codice Go si legge più facilmente dall'alto in basso; quello ad attori invece non ha mai thread fermi ad aspettare, e i messaggi asincroni lo rendono più adatto a sistemi distribuiti, dove gli attori potrebbero stare su macchine diverse.
 
