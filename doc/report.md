@@ -1,8 +1,6 @@
 # Assignment #03 - Inventario PDF asincrono e torneo di tris
 
-Concurrent Systems, a.a. 2026-2027, ISI LM, UNIBO Cesena
-
-**Autori:** Federica Guiducci, Sohail Mama
+Federica Guiducci, Sohail Mama
 
 ---
 
