@@ -10,13 +10,13 @@ Concurrent Systems, a.a. 2026-2027, ISI LM, UNIBO Cesena
 
 Dentro `src/` c'è una cartella per ogni problema della consegna: `pdf-inventory` per i punti 1 e 2, `tictactoe-tournament` per il punto 3. Dentro, ogni versione richiesta è un progetto a sé, con le sue dipendenze. Come chiede la traccia, le versioni non condividono codice: anche le classi più semplici (per esempio `PdfEntry`) sono ripetute, così ognuna segue solo la disciplina del suo approccio.
 
-| Cartella                          | Punto | Approccio                                       | Main                                    |
-| --------------------------------- | ----- | ----------------------------------------------- | --------------------------------------- |
-| `src/pdf-inventory/eventloop`     | 1     | programmazione asincrona, event-loop (Vert.x 5) | `sisco.ass03.eventloop.Main`            |
-| `src/pdf-inventory/vthreads`      | 1     | Virtual Threads (Java 21)                       | `sisco.ass03.vthreads.Main`             |
-| `src/pdf-inventory/rx`            | 2     | programmazione reattiva (RxJava 3) + GUI Swing  | `sisco.ass03.rx.GuiMain`, `ConsoleMain` |
-| `src/tictactoe-tournament/pekko`  | 3     | attori (Apache Pekko 2)                         | `sisco.ass03.actors.TournamentMain`     |
-| `src/tictactoe-tournament/go`     | 3     | message passing sincrono (Go)                   | `main.go`                               |
+| Cartella                         | Punto | Approccio                                       | Main                                    |
+| -------------------------------- | ----- | ----------------------------------------------- | --------------------------------------- |
+| `src/pdf-inventory/eventloop`    | 1     | programmazione asincrona, event-loop (Vert.x 5) | `sisco.ass03.eventloop.Main`            |
+| `src/pdf-inventory/vthreads`     | 1     | Virtual Threads (Java 21)                       | `sisco.ass03.vthreads.Main`             |
+| `src/pdf-inventory/rx`           | 2     | programmazione reattiva (RxJava 3) + GUI Swing  | `sisco.ass03.rx.GuiMain`, `ConsoleMain` |
+| `src/tictactoe-tournament/pekko` | 3     | attori (Apache Pekko 2)                         | `sisco.ass03.actors.TournamentMain`     |
+| `src/tictactoe-tournament/go`    | 3     | message passing sincrono (Go)                   | `main.go`                               |
 
 I progetti Java si compilano tutti insieme dal `pom.xml` nella cartella principale (`mvn package`), e ognuno produce un jar eseguibile in `target/`. Il torneo in Go si lancia con `go run . [m]` dalla sua cartella.
 
@@ -290,9 +290,9 @@ Questo è l'output della versione Pekko; quella in Go stampa le stesse informazi
 
 Usiamo l'API classica di Pekko (`AbstractActor`), come negli esempi del corso. Il sistema è composto da tre tipi di attore, uno per ciascun ruolo:
 
-* **`TournamentActor`**: viene creato dal `main` e gestisce il ciclo di vita del torneo, istanziando sia i giocatori che le partite. Riceve i messaggi `StartTournament` e `GameResult`.
-* **`GameActor`**: viene creato dal `TournamentActor` e funge da arbitro della singola partita. Riceve i messaggi `Move` e invia `NewGame`, `YourTurn` e `GameResult`.
-* **`PlayerActor`**: viene creato dal `TournamentActor` e rappresenta un partecipante. Riceve i messaggi `NewGame` e `YourTurn`, rispondendo con `Move`.
+- **`TournamentActor`**: viene creato dal `main` e gestisce il ciclo di vita del torneo, istanziando sia i giocatori che le partite. Riceve i messaggi `StartTournament` e `GameResult`.
+- **`GameActor`**: viene creato dal `TournamentActor` e funge da arbitro della singola partita. Riceve i messaggi `Move` e invia `NewGame`, `YourTurn` e `GameResult`.
+- **`PlayerActor`**: viene creato dal `TournamentActor` e rappresenta un partecipante. Riceve i messaggi `NewGame` e `YourTurn`, rispondendo con `Move`.
 
 I messaggi sono definiti come record immutabili in `TournamentProtocol`. L'unico che contiene un oggetto modificabile è `YourTurn`, che trasporta la griglia di gioco (`char[]`): per questo motivo l'arbitro invia sempre una **copia** (`board.clone()`), assicurando che la griglia originale non esca mai dall'attore.
 
@@ -339,21 +339,13 @@ Anche questa versione l'abbiamo provata con `m = 6` più volte (sempre 63 partit
 
 Il confronto tra i due approcci si può riassumere per ciascun aspetto:
 
-* **Comunicazione**: con gli attori (Pekko) è asincrona (`tell` non aspetta e il messaggio finisce nella mailbox); con il message passing sincrono (Go) è sincrona (l'invio attende che l'altro lato riceva).
-* **Destinatario**: in Pekko si invia a un attore tramite `ActorRef`; in Go si invia su un canale, che non conosce l'identità di chi sta dall'altra parte.
-* **Risposta**: in Pekko si risponde a `getSender()`; in Go si usa un canale passato esplicitamente dentro il messaggio (`reply`).
-* **Ordine dei messaggi**: in Pekko è garantito per coppia mittente-destinatario; in Go deriva dal rendez-vous.
-* **Copia della griglia**: in Pekko è esplicita (`board.clone()`); in Go è automatica, perché gli array vengono copiati per valore.
-* **Flusso di controllo**: in Pekko è reattivo (ogni attore elabora un messaggio alla volta); in Go è sequenziale (ogni goroutine è un normale ciclo).
-* **Barriera tra i turni**: in Pekko si gestisce con un contatore di `GameResult` dentro `TournamentActor`; in Go con `nGames` ricezioni dal canale `results`.
-* **Terminazione**: in Pekko passa da `system.terminate()`; in Go coincide con la fine del `main`.
+- **Comunicazione**: con gli attori (Pekko) è asincrona (`tell` non aspetta e il messaggio finisce nella mailbox); con il message passing sincrono (Go) è sincrona (l'invio attende che l'altro lato riceva).
+- **Destinatario**: in Pekko si invia a un attore tramite `ActorRef`; in Go si invia su un canale, che non conosce l'identità di chi sta dall'altra parte.
+- **Risposta**: in Pekko si risponde a `getSender()`; in Go si usa un canale passato esplicitamente dentro il messaggio (`reply`).
+- **Ordine dei messaggi**: in Pekko è garantito per coppia mittente-destinatario; in Go deriva dal rendez-vous.
+- **Copia della griglia**: in Pekko è esplicita (`board.clone()`); in Go è automatica, perché gli array vengono copiati per valore.
+- **Flusso di controllo**: in Pekko è reattivo (ogni attore elabora un messaggio alla volta); in Go è sequenziale (ogni goroutine è un normale ciclo).
+- **Barriera tra i turni**: in Pekko si gestisce con un contatore di `GameResult` dentro `TournamentActor`; in Go con `nGames` ricezioni dal canale `results`.
+- **Terminazione**: in Pekko passa da `system.terminate()`; in Go coincide con la fine del `main`.
 
 Il protocollo è lo stesso, cambia chi si blocca. Con gli attori nessuno si blocca mai: l'arbitro manda una richiesta e "si ricorda" a che punto è la partita nei suoi campi, finché non gli arriva la mossa come nuovo messaggio. In Go la partita è scritta come un normale ciclo che si ferma ad aspettare la mossa, e lo stato della partita è semplicemente nelle variabili locali della funzione. Il codice Go si legge più facilmente dall'alto in basso; quello ad attori invece non ha mai thread fermi ad aspettare, e i messaggi asincroni lo rendono più adatto a sistemi distribuiti, dove gli attori potrebbero stare su macchine diverse.
-
----
-
-## 9. Conclusioni
-
-- **Inventario PDF, punto 1.** Abbiamo scritto la stessa libreria con due approcci senza condividere codice. Con l'event-loop tutto il nostro codice gira su un solo thread e le operazioni bloccanti vanno spostate esplicitamente sui worker; con i virtual thread il codice resta bloccante e sequenziale, si crea un thread per ogni attività e si limita con un semaforo la risorsa vera, cioè i PDF aperti. In tutte e due il _join_ dei risultati segue la struttura ad albero delle cartelle.
-- **Estensione reattiva, punto 2.** Con RxJava l'inventario diventa uno stream di snapshot immutabili, che continua anche dopo la prima visita e segue i PDF aggiunti, modificati e rimossi. La backpressure di `Flowable` e il limite di `flatMap` tengono sotto controllo sia la visita sia le letture, `observeOn` porta gli aggiornamenti sull'EDT senza sincronizzazione esplicita, e lo Stop si riduce a un `dispose` che cancella tutta la catena, chiudendo anche le cartelle aperte.
-- **Torneo, punto 3.** In tutte e due le versioni nessuno stato è condiviso: la griglia la tiene solo l'arbitro, i giocatori ne ricevono una copia, e la dipendenza tra un turno e l'altro è una barriera fatta contando i risultati. Gli attori comunicano in modo asincrono e non si bloccano mai; in Go la comunicazione è sincrona e ogni partita è un semplice ciclo sequenziale.
