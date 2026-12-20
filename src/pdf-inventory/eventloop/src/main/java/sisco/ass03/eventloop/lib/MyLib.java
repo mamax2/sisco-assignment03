@@ -28,8 +28,7 @@ public class MyLib {
         this.fs = vertx.fileSystem();
     }
 
-    // nome come nella traccia
-    public Future<List<PdfEntry>> getPFDInventory(String dir) {
+    public Future<List<PdfEntry>> getPDFInventory(String dir) {
         return visitDirectory(dir);
     }
 

@@ -29,8 +29,8 @@ public class MyLib {
     // i thread non li limito, limito la risorsa: i PDF aperti nello stesso momento
     private final Semaphore openPdf = new Semaphore(MAX_OPEN_PDF);
 
-    // nome come nella traccia: ritorna subito, il risultato arriva nel future
-    public CompletableFuture<List<PdfEntry>> getPFDInventory(Path dir) {
+    // ritorna subito, il risultato arriva nel future
+    public CompletableFuture<List<PdfEntry>> getPDFInventory(Path dir) {
         CompletableFuture<List<PdfEntry>> result = new CompletableFuture<>();
         Thread.ofVirtual().name("inventory").start(() -> {
             try {

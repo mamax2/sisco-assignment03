@@ -19,7 +19,7 @@ public class Main {
         Path dir = args.length > 0 ? Path.of(args[0]) : sampleDir();
 
         log("chiedo l'inventario di " + dir);
-        CompletableFuture<List<PdfEntry>> inventory = new MyLib().getPFDInventory(dir);
+        CompletableFuture<List<PdfEntry>> inventory = new MyLib().getPDFInventory(dir);
         log("richiesta fatta, il main può fare altro");   // arriva prima del risultato
 
         // con i virtual thread aspettare bloccando va bene, il codice resta sequenziale

@@ -42,7 +42,7 @@ class InventoryVerticle extends VerticleBase {
     @Override
     public Future<?> start() throws Exception {
         log("chiedo l'inventario di " + dir);
-        new MyLib(vertx).getPFDInventory(dir)
+        new MyLib(vertx).getPDFInventory(dir)
                 .onSuccess(this::print)
                 .onFailure(err -> log("errore: " + err))
                 .onComplete(r -> vertx.close());   // finito: chiudo Vert.x e il programma termina

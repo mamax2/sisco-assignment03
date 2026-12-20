@@ -59,7 +59,7 @@ Nel punto 2 si aggiungono tre cose: il risultato non arriva tutto alla fine ma u
 `MyLib` riceve l'istanza di `Vertx` e offre
 
 ```java
-public Future<List<PdfEntry>> getPFDInventory(String dir)
+public Future<List<PdfEntry>> getPDFInventory(String dir)
 ```
 
 Il metodo non fa niente subito: costruisce una catena di `Future` e la restituisce. La visita è scritta come composizione di operazioni asincrone:
@@ -96,7 +96,7 @@ Il main deploya un verticle e chiede l'inventario dal suo `start()`. In questo m
 [vert.x-eventloop-thread-0] PDF trovati: 5, pagine totali: 30
 ```
 
-"richiesta fatta" viene stampato prima di qualsiasi risultato: `getPFDInventory` ritorna subito e l'event-loop resta libero di gestire altri eventi.
+"richiesta fatta" viene stampato prima di qualsiasi risultato: `getPDFInventory` ritorna subito e l'event-loop resta libero di gestire altri eventi.
 
 Visto che tutto il nostro codice gira su un solo thread, **non serve nessuna sincronizzazione**: le liste dei risultati le costruisce e le unisce sempre l'event-loop. Il risultato di `executeBlocking` torna all'event-loop come un nuovo evento, e Vert.x garantisce che quello che ha scritto il worker sia visibile.
 
@@ -109,12 +109,12 @@ Quando l'inventario è pronto il main chiude Vert.x con `vertx.close()` e il pro
 ### 4.1 Struttura
 
 ```java
-public CompletableFuture<List<PdfEntry>> getPFDInventory(Path dir)
+public CompletableFuture<List<PdfEntry>> getPDFInventory(Path dir)
 ```
 
 Qui l'idea è opposta: il codice è **bloccante e sequenziale**, come lo scriveremmo senza concorrenza, e la concorrenza viene dal creare tanti thread. I virtual thread costano poco, e quando uno si blocca sull'I/O libera il _carrier thread_ sotto, che può eseguire un altro virtual thread.
 
-- `getPFDInventory` crea un virtual thread che fa la visita, e restituisce subito un `CompletableFuture` che quel thread completerà con il risultato (o con l'errore).
+- `getPDFInventory` crea un virtual thread che fa la visita, e restituisce subito un `CompletableFuture` che quel thread completerà con il risultato (o con l'errore).
 - `visitDirectory(dir)` scorre la cartella e per ogni sottocartella e ogni PDF fa partire un **virtual thread nuovo**, con `Executors.newVirtualThreadPerTaskExecutor()`. Poi chiude l'executor: la `close()` aspetta che tutti i thread che ha creato siano finiti. Solo a quel punto raccoglie i risultati dai `Future` (con `resultNow()`, che non aspetta perché sono già pronti).
 
 ```java
